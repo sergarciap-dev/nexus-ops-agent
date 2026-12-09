@@ -1,46 +1,119 @@
-\# NexusOps AI Agent
+🤖 NexusOps AI Agent
+Agente autónomo de operaciones B2B con arquitectura RAG híbrida (SQL + Vectorial) y flujos de aprobación Human-in-the-Loop (HITL).
 
+NexusOps es una aplicación full-stack diseñada para automatizar la atención operativa empresarial: consulta el estado de pedidos B2B en tiempo real, recupera políticas corporativas y acuerdos de nivel de servicio (SLA) mediante búsqueda semántica en pgvector, y escala solicitudes críticas (como reembolsos) hacia una consola de supervisión humana antes de ejecutar cambios financieros.
 
+🏗️ Arquitectura del Sistema
+Mermaid
+flowchart TD
+UI[Next.js 16 Dashboard\nConsola + Bandeja HITL] <-->|REST API| API[FastAPI Backend]
 
-Agente autónomo de operaciones y soporte B2B construido con arquitectura moderna de IA empresarial: \*\*FastAPI\*\*, \*\*LangGraph\*\*, \*\*PostgreSQL + pgvector\*\*, \*\*Google Gemini\*\* y \*\*Next.js\*\*.
+    subgraph Orquestación [LangGraph Agent Engine]
+        API --> Agent[Gemini 3.5 Flash-Lite\nReasoning & Tool Calling]
+        Agent -->|Consulta Pedidos| SQLTool[SQL Order Lookup Tool]
+        Agent -->|Políticas & SLA| RAGTool[pgvector Semantic Search]
+        Agent -->|Incidencias & Reembolsos| TicketTool[HITL Escalation Tool]
+    end
 
+    subgraph Persistencia [PostgreSQL + pgvector]
+        SQLTool <--> DB[(Orders & Tickets Tables)]
+        RAGTool <--> Vec[(Vector Embeddings Store)]
+        TicketTool <--> DB
+    end
 
+    Supervisor[Supervisor Humano] -->|Aprobar / Rechazar| UI
 
-\## Características Principales
+✨ Características Principales
+Orquestación Agéntica con LangGraph: Flujo conversacional con memoria por sesión (thread_id) capaz de encadenar múltiples herramientas en una misma interacción.
 
+RAG Corporativo sobre pgvector: Ingesta vectorizada de políticas B2B, condiciones de devolución y métricas SLA para respuestas fundamentadas sin alucinaciones.
 
+Tool Calling Transaccional: Consulta directa de órdenes (ORD-XXXX), nivel de cliente (Enterprise, Standard) y creación automática de tickets de soporte técnico y financiero.
 
-\- \*\*Razonamiento Agéntico con Memoria (`LangGraph`):\*\* Máquina de estados con \*Tool Calling\* transaccional y persistencia de conversación por sesión (`thread\_id`).
+Supervisión Human-in-the-Loop (HITL): Los reembolsos nunca se aprueban de forma autónoma; el agente los escala a estado pending_approval y un operador humano los aprueba o rechaza desde el panel de control en tiempo real.
 
-\- \*\*RAG Vectorial (`pgvector`):\*\* Búsqueda semántica sobre políticas corporativas, SLA y garantías utilizando embeddings de Gemini (`gemini-embedding-001`).
+🛠️ Stack Tecnológico
+Frontend: Next.js 16 (App Router, Turbopack), React, TypeScript, Tailwind CSS
 
-\- \*\*Patrón Human-in-the-Loop (HITL):\*\* Guardrails operativos que impiden al agente aprobar reembolsos automáticamente, escalando las solicitudes a una cola de revisión supervisada (`pending\_approval`).
+Backend: Python, FastAPI, Uvicorn, Pydantic
 
-\- \*\*Consola Operativa (`Next.js` + `Tailwind CSS`):\*\* Interfaz web dividida en consola conversacional y bandeja en tiempo real para aprobar o rechazar tickets.
+IA & Orquestación: LangGraph, LangChain, Google Gemini API (gemini-3.5-flash-lite)
 
+Base de Datos: PostgreSQL, extensión pgvector, SQLAlchemy / AsyncPG
 
+🚀 Instalación y Ejecución Local
+[PASO 01 — PRERREQUISITOS]
 
-\## Arquitectura del Proyecto
+Python 3.11+
 
+Node.js 20+
 
+PostgreSQL con la extensión pgvector habilitada (o Docker)
 
-```text
+Una API Key válida de Google AI Studio / Google Cloud con acceso a Generative Language API (AIzaSy...)
 
+[PASO 02 — VARIABLES DE ENTORNO]
+Crea un archivo .env en la raíz del proyecto (nexus-ops-agent/.env):
+
+Fragmento de código
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nexusops
+GOOGLE_API_KEY=AIzaSyTuClaveDeGeminiAqui
+[PASO 03 — BACKEND FASTAPI + LANGGRAPH]
+Abre una terminal en la carpeta backend y ejecuta:
+
+Bash
+cd backend
+python -m venv .venv
+
+# En Windows PowerShell:
+
+.\.venv\Scripts\Activate.ps1
+
+# En Linux/macOS:
+
+# source .venv/bin/activate
+
+pip install -r requirements.txt
+
+# Poblar la base de datos vectorial con las políticas B2B y datos iniciales
+
+python -m app.db.seed_rag
+
+# Iniciar el servidor de desarrollo
+
+python -m uvicorn app.main:app --reload
+El backend quedará disponible en [http://127.0.0.1:8000](http://127.0.0.1:8000) (documentación interactiva en /docs).
+
+[PASO 04 — FRONTEND NEXT.JS]
+En una nueva terminal, levanta la interfaz web:
+
+Bash
+cd frontend
+npm install
+npm run dev
+Abre http://localhost:3000 en tu navegador.
+
+🧪 Casos de Uso de Prueba
+Una vez iniciada la aplicación, puedes probar los tres flujos principales desde los accesos rápidos de la consola:
+
+[PRUEBA 01 — CONSULTA RAG]"¿Cuál es la política de reembolsos y SLA para clientes enterprise?"
+
+[PRUEBA 02 — CONSULTA SQL]"¿Cuál es el estado de la orden ORD-1001?"
+
+[PRUEBA 03 — ESCALAMIENTO HITL]"Solicito un reembolso para la orden ORD-2001 porque el terminal POS no enciende." (Genera un ticket de incidencia técnica open y un ticket de reembolso pending_approval en la bandeja derecha).
+
+📁 Estructura del Proyecto
+Plaintext
 nexus-ops-agent/
-
-├── backend/                  # FastAPI + SQLAlchemy Async + LangGraph
-
-│   └── app/
-
-│       ├── agent/            # Grafo de estados (graph.py) y herramientas SQL/RAG (tools.py)
-
-│       ├── api/              # Endpoints REST (/chat y /tickets/{id}/review)
-
-│       ├── core/             # Configuración con Pydantic Settings
-
-│       └── db/               # Modelos relacionales/vectoriales y scripts de seed
-
-├── frontend/                 # Dashboard operativo en Next.js + TypeScript
-
-└── docker-compose.yml        # PostgreSQL 16 con extensión pgvector
-
+├── backend/
+│ ├── app/
+│ │ ├── agents/ # Definición del grafo LangGraph y herramientas
+│ │ ├── api/ # Endpoints REST (/chat, /tickets)
+│ │ ├── core/ # Configuración y variables de entorno
+│ │ ├── db/ # Modelos, sesiones y script seed_rag.py
+│ │ └── main.py # Punto de entrada FastAPI
+│ └── requirements.txt
+├── frontend/
+│ ├── src/app/ # Interfaz conversacional y panel HITL
+│ └── package.json
+└── README.md
