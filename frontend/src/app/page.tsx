@@ -15,7 +15,10 @@ interface Ticket {
   requires_human_approval: boolean;
 }
 
-const API_BASE = "http://127.0.0.1:8000/api/v1";
+const API_BASE = `${
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "") ||
+  "https://nexus-ops-agent.onrender.com"
+}/api/v1`;
 
 const QUICK_PROMPTS = [
   "¿Cuál es el estado de la orden ORD-1001?",
