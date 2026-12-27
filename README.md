@@ -1,8 +1,12 @@
 # 🤖 NexusOps AI Agent
 
-**Agente autónomo de operaciones B2B con arquitectura RAG híbrida (SQL + Vectorial) y flujos de aprobación Human-in-the-Loop (HITL).**
+Agente autónomo de operaciones B2B con arquitectura RAG híbrida (**SQL + `pgvector`**) y flujos de supervisión **Human-in-the-Loop (HITL)**.
 
-NexusOps es una aplicación full-stack diseñada para automatizar la atención operativa empresarial: consulta el estado de pedidos B2B en tiempo real, recupera políticas corporativas y acuerdos de nivel de servicio (SLA) mediante búsqueda semántica en `pgvector`, y escala solicitudes críticas (como reembolsos) hacia una consola de supervisión humana antes de ejecutar cambios financieros.
+NexusOps automatiza consultas operativas empresariales: revisa el estado de pedidos B2B en tiempo real, recupera políticas corporativas y SLA mediante búsqueda semántica en `pgvector`, y escala solicitudes sensibles (como reembolsos) a una bandeja de aprobación humana persistida en PostgreSQL.
+
+- **Frontend (Vercel):** `https://nexus-ops-agent-xi.vercel.app`
+- **Backend (Render):** `nexus-ops-agent` (FastAPI; puede presentar *cold start* en la primera petición tras inactividad)
+- **Base de datos (Neon):** `nexusops-db` (`neondb`, rama `production`, extensión `pgvector`)
 
 ---
 
@@ -10,18 +14,18 @@ NexusOps es una aplicación full-stack diseñada para automatizar la atención o
 
 ```mermaid
 flowchart TD
-    UI[Next.js 16 Dashboard\nConsola + Bandeja HITL] <-->|REST API| API[FastAPI Backend]
+    UI[Next.js 16 Dashboard\nConsola + Bandeja HITL] <-->|REST API| API[FastAPI Backend\nRender]
 
-    subgraph Orquestación [LangGraph Agent Engine]
-        API --> Agent[Gemini 3.5 Flash-Lite\nReasoning & Tool Calling]
+    subgraph Orquestacion [LangGraph Agent Engine]
+        API --> Agent[Gemini Reasoning & Tool Calling]
         Agent -->|Consulta Pedidos| SQLTool[SQL Order Lookup Tool]
         Agent -->|Políticas & SLA| RAGTool[pgvector Semantic Search]
         Agent -->|Incidencias & Reembolsos| TicketTool[HITL Escalation Tool]
     end
 
-    subgraph Persistencia [PostgreSQL + pgvector]
-        SQLTool <--> DB[(Orders & Tickets Tables)]
-        RAGTool <--> Vec[(Vector Embeddings Store)]
+    subgraph Persistencia [Neon PostgreSQL + pgvector]
+        SQLTool <--> DB[(customers, orders,\nsupport_tickets)]
+        RAGTool <--> Vec[(policy_documents\nEmbeddings)]
         TicketTool <--> DB
     end
 
@@ -32,45 +36,41 @@ flowchart TD
 
 ## ✨ Características Principales
 
-- **Orquestación Agéntica con LangGraph:** Flujo conversacional con memoria por sesión (`thread_id`) capaz de encadenar múltiples herramientas en una misma interacción.
-- **RAG Corporativo sobre `pgvector`:** Ingesta vectorizada de políticas B2B, condiciones de devolución y métricas SLA para respuestas fundamentadas sin alucinaciones.
-- **Tool Calling Transaccional:** Consulta directa de órdenes (`ORD-XXXX`), nivel de cliente (_Enterprise_, _Standard_) y creación automática de tickets de soporte técnico y financiero.
-- **Supervisión Human-in-the-Loop (HITL):** Los reembolsos nunca se aprueban de forma autónoma; el agente los escala a estado `pending_approval` y un operador humano los aprueba o rechaza desde el panel de control en tiempo real.
+- **Orquestación con LangGraph:** Memoria conversacional por `thread_id` y encadenamiento de herramientas en una misma interacción.
+- **RAG sobre `pgvector`:** Recuperación semántica de políticas B2B y SLA en `policy_documents` para respuestas fundamentadas sin alucinaciones.
+- **Tool Calling Transaccional:** Consulta directa de órdenes (`ORD-XXXX`), nivel de cliente (*Enterprise*, *Standard*) y registro de incidencias en `public.support_tickets`.
+- **Supervisión Human-in-the-Loop (HITL):** Escalamiento de reembolsos para revisión humana (estados `open`, `pending_approval` y `approved` sincronizados en la base de datos).
 
 ---
 
 ## 🛠️ Stack Tecnológico
 
-| Capa                  | Tecnologías                                                         |
-| :-------------------- | :------------------------------------------------------------------ |
-| **Frontend**          | Next.js 16 (App Router, Turbopack), React, TypeScript, Tailwind CSS |
-| **Backend**           | Python, FastAPI, Uvicorn, Pydantic                                  |
-| **IA & Orquestación** | LangGraph, LangChain, Google Gemini API (`gemini-3.5-flash-lite`)   |
-| **Base de Datos**     | PostgreSQL, extensión `pgvector`, SQLAlchemy / AsyncPG              |
+| Capa | Tecnologías |
+| :--- | :--- |
+| **Frontend** | Next.js 16 (App Router, Turbopack), React, TypeScript, Tailwind CSS |
+| **Backend** | Python, FastAPI, Uvicorn, Pydantic |
+| **IA & Orquestación** | LangGraph, LangChain, Google Gemini API |
+| **Base de Datos** | PostgreSQL (Neon), `pgvector`, SQLAlchemy + `psycopg` |
 
 ---
 
 ## 🚀 Instalación y Ejecución Local
 
-### 1. `[PASO 01 — PRERREQUISITOS]`
-
+### 1. Prerrequisitos
 - Python 3.11+
 - Node.js 20+
-- PostgreSQL con la extensión `pgvector` habilitada (o Docker)
-- Una API Key válida de Google AI Studio / Google Cloud con acceso a **Generative Language API** (`AIzaSy...`)
+- PostgreSQL con la extensión `pgvector` habilitada (o un proyecto en Neon)
+- Una API Key válida de Google AI Studio / Google Cloud con acceso a la API de Gemini
 
-### 2. `[PASO 02 — VARIABLES DE ENTORNO]`
-
-Crea un archivo `.env` en la raíz del proyecto (`nexus-ops-agent/.env`):
+### 2. Variables de entorno
+Configura `DATABASE_URL` y `GOOGLE_API_KEY` en tu archivo `.env` local (y en el panel de Render para producción):
 
 ```env
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/nexusops
-GOOGLE_API_KEY=AIzaSyTuClaveDeGeminiAqui
+DATABASE_URL=postgresql+psycopg://usuario:password@host/db?sslmode=require
+GOOGLE_API_KEY=tu_api_key_de_gemini
 ```
 
-### 3. `[PASO 03 — BACKEND FASTAPI + LANGGRAPH]`
-
-Abre una terminal en la carpeta `backend` y ejecuta:
+### 3. Backend (FastAPI + LangGraph)
 
 ```bash
 cd backend
@@ -79,23 +79,26 @@ python -m venv .venv
 # Activar entorno en Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 
-# Activar entorno en Linux/macOS:
+# Activar entorno en Linux / macOS:
 # source .venv/bin/activate
 
 pip install -r requirements.txt
 
-# Poblar la base de datos vectorial con las políticas B2B y datos iniciales
+# Crear tablas e insertar datos de prueba
+python -m app.db.init_db
+
+# Vectorizar e insertar las políticas B2B en pgvector
 python -m app.db.seed_rag
 
 # Iniciar el servidor de desarrollo
 python -m uvicorn app.main:app --reload
 ```
 
-El backend quedará disponible en `http://127.0.0.1:8000` (documentación interactiva en `/docs`).
+La API quedará disponible en `http://127.0.0.1:8000` (documentación interactiva en `/docs`).
 
-### 4. `[PASO 04 — FRONTEND NEXT.JS]`
+### 4. Frontend (Next.js)
 
-En una nueva terminal, levanta la interfaz web:
+En una nueva terminal:
 
 ```bash
 cd frontend
@@ -103,24 +106,22 @@ npm install
 npm run dev
 ```
 
-Abre `http://localhost:3000` en tu navegador.
+La interfaz quedará disponible en `http://localhost:3000`.
 
 ---
 
 ## 🧪 Casos de Uso de Prueba
 
-Una vez iniciada la aplicación, puedes probar los tres flujos principales desde los accesos rápidos de la consola:
+Una vez iniciada la aplicación, puedes probar los tres flujos principales desde la consola:
 
-1. **`[PRUEBA 01 — CONSULTA RAG]`**
+1. **Consulta RAG:**
+   > *"¿Cuál es la política de reembolsos y SLA para clientes enterprise?"*
 
-   > _"¿Cuál es la política de reembolsos y SLA para clientes enterprise?"_
+2. **Consulta SQL:**
+   > *"¿Cuál es el estado de la orden ORD-1001?"*
 
-2. **`[PRUEBA 02 — CONSULTA SQL]`**
-
-   > _"¿Cuál es el estado de la orden ORD-1001?"_
-
-3. **`[PRUEBA 03 — ESCALAMIENTO HITL]`**
-   > _"Solicito un reembolso para la orden ORD-2001 porque el terminal POS no enciende."_ _(Genera un ticket de incidencia técnica `open` y un ticket de reembolso `pending_approval` en la bandeja derecha)._
+3. **Escalamiento HITL:**
+   > *"Solicito un reembolso para la orden ORD-2001 porque el terminal POS no enciende."*
 
 ---
 
@@ -130,14 +131,21 @@ Una vez iniciada la aplicación, puedes probar los tres flujos principales desde
 nexus-ops-agent/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/       # Definición del grafo LangGraph y herramientas
+│   │   ├── agents/       # Grafo LangGraph y herramientas
 │   │   ├── api/          # Endpoints REST (/chat, /tickets)
 │   │   ├── core/         # Configuración y variables de entorno
-│   │   ├── db/           # Modelos, sesiones y script seed_rag.py
+│   │   ├── db/           # Modelos, init_db.py y seed_rag.py
 │   │   └── main.py       # Punto de entrada FastAPI
 │   └── requirements.txt
 ├── frontend/
-│   ├── src/app/          # Interfaz conversacional y panel HITL
+│   ├── src/app/          # Consola conversacional y bandeja HITL
 │   └── package.json
 └── README.md
 ```
+
+---
+
+## 🔒 Notas de Seguridad y Operación
+
+- **Gestión de secretos:** Nunca subas el archivo `.env` ni claves de API al repositorio. Utiliza variables de entorno en Render y Vercel.
+- **Cold start:** En el plan gratuito de Render, la primera petición tras un periodo de inactividad puede tardar algunos segundos mientras el servicio despierta.
