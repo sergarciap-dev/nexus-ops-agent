@@ -12,8 +12,10 @@ app = FastAPI(title=settings.PROJECT_NAME, version=settings.VERSION)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000",
-    https://nexus-ops-agent-xi.vercel.app",],
+    allow_origins=[
+        "http://localhost:3000",
+        "https://nexus-ops-agent-xi.vercel.app",
+    ],
     allow_origin_regex=r"https://nexus-ops-agent.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
